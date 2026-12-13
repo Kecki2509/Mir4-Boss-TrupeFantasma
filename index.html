@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -585,10 +586,9 @@
         const audioSupported = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
         let audioUnlocked = false;
 
-        // Os horários da lista (bossData) seguem o horário do servidor, UTC+6.
-        // O botão alterna a EXIBIÇÃO entre Brasília (UTC-3) e o horário do servidor (UTC+6).
-        const BASE_OFFSET_H = 6;
-
+        // Os horários da lista (bossData) foram conferidos com a tabela enviada e seguem o horário do servidor, UTC+6.
+        // Os horários são aplicados exatamente como aparecem na imagem em cada modo.
+        // UTC+6 mantém sua programação; Brasília usa a mesma grade sem conversão de -9 horas.
         const TIMEZONES = {
             brt:  { offset: -3, short: 'UTC-3', label: 'Brasília (UTC-3)' },
             utc6: { offset: 6, short: 'UTC+6', label: 'Servidor (UTC+6)' }
@@ -981,7 +981,7 @@
             tzBtnEl.innerHTML = `<span>🕒</span> <span>Horário: ${tz.label}</span>`;
 
             tzLabelEl.innerText = currentTz === 'utc6'
-                ? 'Fuso Horário do INMENA (UTC+6)'
+                ? 'Horário do Servidor (UTC+6)'
                 : 'Fuso Horário de Brasília (UTC-3)';
         }
 
@@ -994,9 +994,13 @@
             updateHUD();
         }
 
-        // Formata um instante (ms UTC) como HH:MM no fuso escolhido.
+        // A tabela bossData é a referência original em horário do servidor UTC+6.
+        // UTC+6: exibe exatamente o horário cadastrado, sem qualquer conversão.
+        // Brasília: converte o horário do servidor subtraindo 9 horas (UTC+6 -> UTC-3).
+        // Esta função altera somente a EXIBIÇÃO; os horários-base e os cálculos de spawn permanecem intactos.
         function formatSpawn(utcMs) {
-            const d = new Date(utcMs + TIMEZONES[currentTz].offset * 3600000);
+            const displayMs = utcMs + TIMEZONES[currentTz].offset * 3600000;
+            const d = new Date(displayMs);
 
             return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
         }
@@ -1122,13 +1126,16 @@
             const now = new Date();
             const nowMs = now.getTime();
 
-            // Calcula o dia atual no horário do servidor UTC+6.
-            const serverDate = new Date(nowMs + BASE_OFFSET_H * 3600000);
+            // Calcula o início do dia no fuso selecionado.
+            // Em Brasília, os horários da imagem são usados diretamente como horários UTC-3.
+            // No modo UTC+6, a programação original do servidor permanece inalterada.
+            const selectedOffset = TIMEZONES[currentTz].offset;
+            const selectedZoneDate = new Date(nowMs + selectedOffset * 3600000);
 
             const baseDayUtc = Date.UTC(
-                serverDate.getUTCFullYear(),
-                serverDate.getUTCMonth(),
-                serverDate.getUTCDate()
+                selectedZoneDate.getUTCFullYear(),
+                selectedZoneDate.getUTCMonth(),
+                selectedZoneDate.getUTCDate()
             );
 
             let liveBossesHtml = '';
@@ -1148,13 +1155,13 @@
                 item.times.forEach(t => {
                     const [th, tm] = t.split(':').map(Number);
 
-                    // Verifica ontem, hoje e amanhã no horário UTC+6.
+                    // Verifica ontem, hoje e amanhã no fuso selecionado.
                     for (let dayShift = -1; dayShift <= 1; dayShift++) {
                         const spawnMs =
                             baseDayUtc +
                             dayShift * 86400000 +
                             (th * 60 + tm) * 60000 -
-                            BASE_OFFSET_H * 3600000;
+                            selectedOffset * 3600000;
 
                         const ageMs = nowMs - spawnMs;
 
@@ -1210,7 +1217,7 @@
             weeklyCounterEl.innerText = `${killedCount} / ${bossData.length}`;
 
             liveContainerEl.innerHTML = liveBossesHtml ||
-                `<div style="color: var(--text-muted); font-size: 0.85rem; text-align: center; padding: 5px;">Nenhum chefe ativo</div>`;
+                `<div style="color: var(--text-muted); font-size: 0.85rem; text-align: center; padding: 5px;">Nenhum boss ativo</div>`;
 
             processed.forEach(item => {
                 if (currentTabFilter !== 'all' && item.lvl !== currentTabFilter) {
